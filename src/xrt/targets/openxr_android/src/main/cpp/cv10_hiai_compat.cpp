@@ -81,10 +81,27 @@ struct ResizeLut {
 	}
 };
 
+using HandRuntime = zdl::DlSystem::Runtime_t;
+
+static std::unique_ptr<zdl::SNPE::SNPE>
+build_hand_graph(zdl::DlContainer::IDlContainer *container, HandRuntime runtime)
+{
+	zdl::DlSystem::StringList outputs;
+	outputs.append("hand_head_0");
+	outputs.append("hand_head_1");
+	zdl::DlSystem::RuntimeList runtimes(runtime);
+	zdl::SNPE::SNPEBuilder builder(container);
+	return builder.setRuntimeProcessorOrder(runtimes)
+	    .setOutputTensors(outputs)
+	    .setUseUserSuppliedBuffers(0)
+	    .build();
+}
+
 class AiModelMngerClientImpl {
 public:
 	std::unique_ptr<zdl::DlContainer::IDlContainer> container;
 	std::unique_ptr<zdl::SNPE::SNPE> snpe;
+	HandRuntime runtime = HandRuntime::CPU_FLOAT32;
 	std::unique_ptr<zdl::DlSystem::ITensor> input_tensor;
 	std::vector<float> model_input;
 	std::vector<float> output_scratch;
@@ -97,6 +114,12 @@ public:
 #ifndef NDEBUG
 	std::string diagnostic_dir;
 #endif
+	const char *backend() const { return runtime == HandRuntime::DSP_FIXED8_TF ? "DSP/HTP" : "CPU"; }
+	void reset_timing()
+	{
+		inference_count = 0;
+		resize_ms_sum = exec_ms_sum = post_ms_sum = max_total_ms = 0.0;
+	}
 };
 
 class AiModelBuilderImpl {};
@@ -426,33 +449,34 @@ AiModelMngerClient::Load(std::vector<std::shared_ptr<AiModelDescription>> &model
 		native_dir = native_library_dir;
 	}
 	if (path.empty()) return AI_INVALID_PARA;
-	// Make the device's V73 HTP skeleton visible to FastRPC before SNPE opens DSP.
+	// Make the device's HTP skeleton visible to FastRPC before SNPE opens DSP.
 	const std::string adsp_path = native_dir + ";/system/app/ArLauncher/lib/arm64;/odm/lib/rfsa/adsp;"
 	                              "/vendor/lib/rfsa/adsp;/system/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
 	setenv("ADSP_LIBRARY_PATH", adsp_path.c_str(), 1);
-	if (!zdl::SNPE::SNPEFactory::isRuntimeAvailable(zdl::DlSystem::Runtime_t::DSP_FIXED8_TF)) {
-		__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE DSP/HTP runtime is unavailable");
-		return AI_INVALID_API;
-	}
 	auto container = zdl::DlContainer::IDlContainer::open(path);
 	if (!container) return AI_FAILED;
-	zdl::DlSystem::StringList outputs;
-	outputs.append("hand_head_0");
-	outputs.append("hand_head_1");
-	zdl::DlSystem::RuntimeList runtimes(zdl::DlSystem::Runtime_t::DSP_FIXED8_TF);
-	zdl::SNPE::SNPEBuilder builder(container.get());
-	auto snpe = builder.setRuntimeProcessorOrder(runtimes)
-	                 .setOutputTensors(outputs)
-	                 .setUseUserSuppliedBuffers(0)
-	                 .build();
+	HandRuntime runtime = HandRuntime::DSP_FIXED8_TF;
+	std::unique_ptr<zdl::SNPE::SNPE> snpe;
+	const bool dsp_available = zdl::SNPE::SNPEFactory::isRuntimeAvailable(runtime);
+	if (dsp_available) snpe = build_hand_graph(container.get(), runtime);
+	// On SM8475 the CPU backend competes with SLAM and XR rendering. Keep it opt-in.
+	if (!snpe && CV10_HAND_CPU_FALLBACK) {
+		__android_log_print(ANDROID_LOG_WARN, "Cv10SnpeHiai", "SNPE DSP/HTP %s, trying CPU",
+		                    dsp_available ? "graph creation failed" : "runtime unavailable");
+		runtime = HandRuntime::CPU_FLOAT32;
+		snpe = build_hand_graph(container.get(), runtime);
+	}
 	if (!snpe) {
-		__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE could not build the HTP graph");
+		__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE %s hand graph unavailable",
+		                    runtime == HandRuntime::CPU_FLOAT32 ? "CPU" : "DSP/HTP");
 		return AI_FAILED;
 	}
-	__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "Loaded DLC on SNPE DSP/HTP: %s", path.c_str());
 	std::lock_guard<std::mutex> lock(clientImpl_->mutex);
-	clientImpl_->container = std::move(container);
 	clientImpl_->snpe = std::move(snpe);
+	clientImpl_->container = std::move(container);
+	clientImpl_->runtime = runtime;
+	clientImpl_->reset_timing();
+	__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "Loaded DLC on SNPE %s", clientImpl_->backend());
 	zdl::DlSystem::TensorShape input_shape({2, 352, 480, 1});
 	clientImpl_->input_tensor = zdl::SNPE::SNPEFactory::getTensorFactory().createTensor(input_shape);
 	clientImpl_->model_input.resize(2u * 352u * 480u);
@@ -497,8 +521,8 @@ AiModelMngerClient::Process(AiContext &, std::vector<std::shared_ptr<AiTensor>> 
 	}
 #endif
 	if (clientImpl_->inference_count == 0) {
-		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "HTP tensor bytes input=%u output0=%u output1=%u",
-		                    inputs[0]->GetSize(), outputs[0]->GetSize(), outputs[1]->GetSize());
+		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "%s tensor bytes input=%u output0=%u output1=%u",
+		                    clientImpl_->backend(), inputs[0]->GetSize(), outputs[0]->GetSize(), outputs[1]->GetSize());
 	}
 	if (!clientImpl_->input_tensor || clientImpl_->input_tensor->getSize() != 2u * 352u * 480u) {
 		zdl::DlSystem::TensorShape shape({2, 352, 480, 1});
@@ -521,8 +545,23 @@ AiModelMngerClient::Process(AiContext &, std::vector<std::shared_ptr<AiTensor>> 
 	}
 	const auto t1 = Clock::now();
 	zdl::DlSystem::TensorMap output_map;
-	if (!clientImpl_->snpe->execute(clientImpl_->input_tensor.get(), output_map)) {
-		__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE HTP inference failed");
+	bool executed = clientImpl_->snpe->execute(clientImpl_->input_tensor.get(), output_map);
+	if (!executed && CV10_HAND_CPU_FALLBACK && clientImpl_->runtime == HandRuntime::DSP_FIXED8_TF) {
+		// FastRPC may fail after building the graph. Retry this same stereo pair once on CPU.
+		__android_log_print(ANDROID_LOG_WARN, "Cv10SnpeHiai", "SNPE DSP/HTP inference failed, trying CPU");
+		output_map.clear();
+		clientImpl_->snpe = build_hand_graph(clientImpl_->container.get(), HandRuntime::CPU_FLOAT32);
+		if (!clientImpl_->snpe) {
+			__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE CPU graph creation failed");
+			return AI_FAILED;
+		}
+		clientImpl_->runtime = HandRuntime::CPU_FLOAT32;
+		clientImpl_->reset_timing();
+		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "Loaded DLC on SNPE CPU");
+		executed = clientImpl_->snpe->execute(clientImpl_->input_tensor.get(), output_map);
+	}
+	if (!executed) {
+		__android_log_print(ANDROID_LOG_ERROR, "Cv10SnpeHiai", "SNPE %s inference failed", clientImpl_->backend());
 		return AI_FAILED;
 	}
 	const auto t2 = Clock::now();
@@ -541,8 +580,8 @@ AiModelMngerClient::Process(AiContext &, std::vector<std::shared_ptr<AiTensor>> 
 	if (total_ms > clientImpl_->max_total_ms) clientImpl_->max_total_ms = total_ms;
 	if (((clientImpl_->inference_count + 1) % 100u) == 0u) {
 		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai",
-		                    "HTP timing n=%u avg_ms resize=%.2f exec=%.2f post=%.2f total=%.2f max=%.2f",
-		                    clientImpl_->inference_count + 1,
+		                    "%s timing n=%u avg_ms resize=%.2f exec=%.2f post=%.2f total=%.2f max=%.2f",
+		                    clientImpl_->backend(), clientImpl_->inference_count + 1,
 		                    clientImpl_->resize_ms_sum / 100.0,
 		                    clientImpl_->exec_ms_sum / 100.0,
 		                    clientImpl_->post_ms_sum / 100.0,
@@ -569,8 +608,8 @@ AiModelMngerClient::Process(AiContext &, std::vector<std::shared_ptr<AiTensor>> 
 	}
 #endif
 	if (clientImpl_->inference_count < 3) {
-		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "Completed HTP hand inference %u",
-		                    clientImpl_->inference_count + 1);
+		__android_log_print(ANDROID_LOG_INFO, "Cv10SnpeHiai", "Completed %s hand inference %u",
+		                    clientImpl_->backend(), clientImpl_->inference_count + 1);
 	}
 	++clientImpl_->inference_count;
 	return AI_SUCCESS;

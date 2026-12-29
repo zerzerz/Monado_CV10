@@ -28,6 +28,8 @@ if(ANDROID AND CV10_SNPE_SDK_ROOT)
 	# The two image resize loops and SNPE tensor iterators are part of the
 	# camera cadence; keep them optimized in debug diagnostic APKs as well.
 	target_compile_options(cv10-hiai-compat PRIVATE -O3)
+	# Avoid retaining locator camera frames when using a debug-signed APK.
+	target_compile_definitions(cv10-hiai-compat PRIVATE NDEBUG)
 	target_include_directories(cv10-hiai-compat PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/hiai_compat/include
 		${SNPE_INCLUDE_DIR})
@@ -40,8 +42,15 @@ if(ANDROID AND CV10_SNPE_SDK_ROOT)
 	# target's installed HTP skeleton version. Declare them as byproducts so
 	# AGP preserves and packages the copied runtime files after CMake regenerates.
 	set(SNPE_OPTIONAL_RUNTIME_LIBS
+		libSnpeHtpV69Stub.so libSnpeHtpV69CalculatorStub.so
+		libQnnHtpV69Stub.so libQnnHtpV69CalculatorStub.so
 		libSnpeHtpV73CalculatorStub.so libQnnHtpPrepare.so libQnnHtpV73Stub.so
 		libQnnHtpV73CalculatorStub.so libQnnHtp.so libQnnSystem.so)
+	option(CV10_HAND_CPU_FALLBACK "Allow CPU detection when the locator DSP is unavailable" OFF)
+	target_compile_definitions(cv10-hiai-compat PRIVATE CV10_HAND_CPU_FALLBACK=$<BOOL:${CV10_HAND_CPU_FALLBACK}>)
+	if(CV10_HAND_CPU_FALLBACK)
+		list(APPEND SNPE_OPTIONAL_RUNTIME_LIBS libQnnCpu.so)
+	endif()
 	set(SNPE_RUNTIME_LIBS ${SNPE_REQUIRED_RUNTIME_LIBS} ${SNPE_OPTIONAL_RUNTIME_LIBS})
 	foreach(SNPE_RUNTIME_LIB IN LISTS SNPE_RUNTIME_LIBS)
 		if(EXISTS "${SNPE_ARM64_DIR}/${SNPE_RUNTIME_LIB}")
