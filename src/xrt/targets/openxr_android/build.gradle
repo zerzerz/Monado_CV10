@@ -376,7 +376,8 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
     // Local OpenCV Java bindings for CV10 SLAM (StereoOdometry/Cv10KitSlam).
     implementation fileTree(dir: cv10OpenCvDir, include: ['classes.jar'])
-    implementation 'org.tensorflow:tensorflow-lite:2.14.0'
+    // Same Interpreter API, with a 16 KiB aligned native library on Android.
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
     implementation "androidx.constraintlayout:constraintlayout:$androidxConstraintLayoutVersion"
     implementation "com.google.android.material:material:$materialVersion"
 

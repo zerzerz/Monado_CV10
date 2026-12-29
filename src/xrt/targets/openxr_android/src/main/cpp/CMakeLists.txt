@@ -80,6 +80,8 @@ if(ANDROID)
 			NDK_APPLICATION_MK=Application.mk
 			APP_ABI=${ANDROID_ABI}
 			APP_PLATFORM=android-26
+			NDK_OUT=${CMAKE_CURRENT_BINARY_DIR}/uvc-obj
+			APP_LDFLAGS=-Wl,-z,max-page-size=16384,-z,common-page-size=16384
 		WORKING_DIRECTORY ${UVC_JNI_DIR}
 		BYPRODUCTS
 			${UVC_ABI_LIBS}/libusb100.so
