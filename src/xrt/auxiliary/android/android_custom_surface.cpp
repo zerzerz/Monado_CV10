@@ -23,6 +23,7 @@
 #include "org.freedesktop.monado.auxiliary.hpp"
 
 #include <android/native_window_jni.h>
+#include <stdexcept>
 
 using wrap::android::content::Context;
 using wrap::android::graphics::PixelFormat;
@@ -34,13 +35,32 @@ using wrap::android::view::WindowManager_LayoutParams;
 using wrap::org::freedesktop::monado::auxiliary::MonadoView;
 using xrt::auxiliary::android::loadClassFromRuntimeApk;
 
+// xrGetDisplayRefreshRateFB can be called every frame. The wrapper keeps a global
+// class reference and method IDs, so only open the runtime APK once per process.
+// A failed initialization throws and can be retried on the next call.
+static const jni::Class &
+monado_view_class(void *context)
+{
+	static const auto &meta = [context]() -> MonadoView::Meta & {
+		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
+		if (clazz.isNull()) {
+			throw std::runtime_error("Could not load MonadoView from " XRT_ANDROID_PACKAGE);
+		}
+		auto &view = MonadoView::Meta::data((jclass)clazz.object().getHandle());
+		if (view.clazz().getName() != MonadoView::getFullyQualifiedTypeName()) {
+			throw std::runtime_error("Unexpected MonadoView class name");
+		}
+		return view;
+	}();
+	return meta.clazz();
+}
+
 struct android_custom_surface
 {
 	explicit android_custom_surface();
 	~android_custom_surface();
 
 	MonadoView monadoView{};
-	jni::Class monadoViewClass{};
 };
 
 
@@ -66,31 +86,8 @@ android_custom_surface_async_start(
 {
 	jni::init(vm);
 	try {
-		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
-		if (clazz.isNull()) {
-			U_LOG_E("Could not load class '%s' from package '%s'", MonadoView::getFullyQualifiedTypeName(),
-			        XRT_ANDROID_PACKAGE);
-			return nullptr;
-		}
-
-		// Teach the wrapper our class before we start to use it.
-		MonadoView::staticInitClass((jclass)clazz.object().getHandle());
+		monado_view_class(context);
 		std::unique_ptr<android_custom_surface> ret = std::make_unique<android_custom_surface>();
-
-		// the 0 is to avoid this being considered "temporary" and to
-		// create a global ref.
-		ret->monadoViewClass = jni::Class((jclass)clazz.object().getHandle(), 0);
-
-		if (ret->monadoViewClass.isNull()) {
-			U_LOG_E("monadoViewClass was null");
-			return nullptr;
-		}
-
-		std::string clazz_name = ret->monadoViewClass.getName();
-		if (clazz_name != MonadoView::getFullyQualifiedTypeName()) {
-			U_LOG_E("Unexpected class name: %s", clazz_name.c_str());
-			return nullptr;
-		}
 
 		Context ctx = Context((jobject)context);
 		Context displayContext;
@@ -201,15 +198,7 @@ android_custom_surface_get_display_metrics(struct _JavaVM *vm,
 	jni::init(vm);
 
 	try {
-		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
-		if (clazz.isNull()) {
-			U_LOG_E("Could not load class '%s' from package '%s'", MonadoView::getFullyQualifiedTypeName(),
-			        XRT_ANDROID_PACKAGE);
-			return false;
-		}
-
-		// Teach the wrapper our class before we start to use it.
-		MonadoView::staticInitClass((jclass)clazz.object().getHandle());
+		monado_view_class(context);
 
 		jni::Object displayMetrics = MonadoView::getDisplayMetrics(Context((jobject)context));
 		//! @todo implement non-deprecated codepath for api 30+
@@ -255,12 +244,9 @@ android_custom_surface_can_create_window(struct _JavaVM *vm, void *context)
 		return true;
 	}
 	try {
-		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
-		if (!clazz.isNull()) {
-			jni::Class view_class((jclass)clazz.object().getHandle());
-			auto can_present = view_class.getStaticMethod("canPresentOnCv10", "(Landroid/content/Context;)Z");
-			return view_class.call<bool>(can_present, ctx.object());
-		}
+		const auto &view_class = monado_view_class(context);
+		auto can_present = view_class.getStaticMethod("canPresentOnCv10", "(Landroid/content/Context;)Z");
+		return view_class.call<bool>(can_present, ctx.object());
 	} catch (std::exception const &e) {
 		U_LOG_E("Could not check for the CV10 presentation display: %s", e.what());
 	}
@@ -270,18 +256,12 @@ android_custom_surface_can_create_window(struct _JavaVM *vm, void *context)
 float
 android_custom_surface_get_display_refresh_rate(struct _JavaVM *vm, void *context)
 {
+	if (!vm || !context) {
+		return 0.0f;
+	}
 	jni::init(vm);
 	try {
-		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
-		if (clazz.isNull()) {
-			U_LOG_E("Could not load class '%s' from package '%s'", MonadoView::getFullyQualifiedTypeName(),
-			        XRT_ANDROID_PACKAGE);
-			return 0;
-		}
-
-		// Teach the wrapper our class before we start to use it.
-		MonadoView::staticInitClass((jclass)clazz.object().getHandle());
-
+		monado_view_class(context);
 		return MonadoView::getDisplayRefreshRate(Context((jobject)context));
 	} catch (std::exception const &e) {
 		U_LOG_E("Could not get display refresh rate: %s", e.what());
@@ -297,12 +277,9 @@ android_custom_surface_get_cv10_refresh_rate(struct _JavaVM *vm, void *context)
 	}
 	jni::init(vm);
 	try {
-		auto clazz = loadClassFromRuntimeApk((jobject)context, MonadoView::getFullyQualifiedTypeName());
-		if (!clazz.isNull()) {
-			jni::Class view_class((jclass)clazz.object().getHandle());
-			auto get_rate = view_class.getStaticMethod("getCv10RefreshRate", "(Landroid/content/Context;)F");
-			return view_class.call<float>(get_rate, Context((jobject)context).object());
-		}
+		const auto &view_class = monado_view_class(context);
+		auto get_rate = view_class.getStaticMethod("getCv10RefreshRate", "(Landroid/content/Context;)F");
+		return view_class.call<float>(get_rate, Context((jobject)context).object());
 	} catch (std::exception const &e) {
 		U_LOG_W("Could not get the CV10 display refresh rate: %s", e.what());
 	}
