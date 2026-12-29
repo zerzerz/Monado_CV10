@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSL-1.0
 package org.freedesktop.monado.openxr_runtime
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.*
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -88,6 +90,11 @@ class Cv10HomeActivity : AppCompatActivity(), DisplayManager.DisplayListener {
     private var queryAgain = false
     private var displayedStatus = ""
     private var promptedGlass: Int? = null
+    private val kitCameraPermission =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+            granted ->
+            if (granted) requestKitUsbPermission() else message(getString(S.desk_kit_camera_help))
+        }
     private var authorizingServices = false
     private var restartingDisplay = false
     private var recoveringDisplay = false
@@ -541,7 +548,15 @@ class Cv10HomeActivity : AppCompatActivity(), DisplayManager.DisplayListener {
             message(getString(S.desk_kit_usbhelp))
             return
         }
+        // Android rejects USB video requests before showing its dialog without CAMERA.
+        if (android.os.Build.VERSION.SDK_INT >= 28 &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        ) {
+            kitCameraPermission.launch(Manifest.permission.CAMERA)
+            return
+        }
         if (usb.hasPermission(kit)) {
+            Cv10KitTrackingService.autoStart(this)
             Toast.makeText(this, S.desk_granted, Toast.LENGTH_SHORT).show()
             return
         }

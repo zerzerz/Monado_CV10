@@ -453,6 +453,12 @@ public final class Cv10KitTrackingService extends Service {
      * dialog spam.
      */
     private static void requestUsbPermission(Context context, UsbManager usb, UsbDevice device) {
+        if (Build.VERSION.SDK_INT >= 28
+                && context.checkSelfPermission(android.Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED) {
+            Log.i("CV10_6DOF_PROBE", "Grant camera access from the 6DoF kit card before requesting USB");
+            return;
+        }
         long now = System.nanoTime();
         if (lastUsbPermRequestNs != 0L && now - lastUsbPermRequestNs < 10_000_000_000L) return;
         lastUsbPermRequestNs = now;

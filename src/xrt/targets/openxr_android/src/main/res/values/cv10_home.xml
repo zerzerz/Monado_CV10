@@ -91,6 +91,7 @@
     <string name="desk_manage">Phone controller and mapping</string>
     <string name="desk_kit">Huawei 6DoF kit</string>
     <string name="desk_kit_usb_allow">Allow 6DoF Kit access</string>
+    <string name="desk_kit_camera_help">Android requires camera permission for the USB cameras in the 6DoF locator. Grant camera access in app permissions and tap Allow 6DoF Kit access again.</string>
     <string name="desk_kit_usbhelp">Allow access to 6DoF Gaming Kit Par-CG012 so the headset camera and controllers can track in 6DoF.</string>
     <string name="desk_samplehelp">Use Khronos hello_xr to check both eyes if you don’t have an XR app yet.</string>
     <string name="desk_details">Project and open-source licenses</string>

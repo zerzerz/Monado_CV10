@@ -91,6 +91,7 @@
     <string name="desk_manage">手机手柄与映射</string>
     <string name="desk_kit">Huawei 6DoF 套件</string>
     <string name="desk_kit_usb_allow">允许访问6DoF Kit</string>
+    <string name="desk_kit_camera_help">Android 需要相机权限才能访问 6DoF 定位器的双目相机。请在应用权限中允许使用相机，再点「允许访问6DoF Kit」。</string>
     <string name="desk_kit_usbhelp">请允许访问 6DoF Gaming Kit Par-CG012，以便头显相机与双手柄进行 6DoF 定位。</string>
     <string name="desk_samplehelp">还没有 XR 应用时，可用 Khronos hello_xr 检查左右眼画面。</string>
     <string name="desk_details">项目信息与开源许可</string>
