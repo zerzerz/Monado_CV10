@@ -175,7 +175,8 @@ if ((project.hasProperty("sharedStl") && project.getProperty("sharedStl")) || cv
 
 def cv10ApplicationId = 'org.cv10.monado'
 def cv10LauncherPreview = project.findProperty('cv10LauncherPreview') == 'true'
-def cv10AndroidSurface = project.findProperty('cv10AndroidSurface') == 'true' ? 'ON' : 'OFF'
+def cv10Thru3dFastVideo = project.findProperty('cv10Thru3dFastVideo') == 'true' ? 'ON' : 'OFF'
+def cv10AndroidSurface = cv10Thru3dFastVideo == 'ON' || project.findProperty('cv10AndroidSurface') == 'true' ? 'ON' : 'OFF'
 def cv10VideoTest = cv10AndroidSurface == 'ON' || project.findProperty('cv10VideoTest') == 'true'
 def cv10PocketXrLegacyPreview = project.findProperty('cv10PocketXrLegacyPreview') == 'true'
 def cv10OpenCvDir = rootProject.file(project.findProperty('cv10OpenCvDir') ?: 'F:/HUAWEI_CV10_EVO/.research/opencv')
@@ -239,6 +240,7 @@ android {
                     "-DANDROID_STL=${project.stl}",
                     "-DANDROID_ARM_NEON=TRUE",
                     "-DXRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN=$cv10AndroidSurface",
+                    "-DCV10_THRU3D_FAST_VIDEO=$cv10Thru3dFastVideo",
                     "-DXRT_FEATURE_OPENXR_LAYER_FB_IMAGE_LAYOUT=$cv10AndroidSurface",
                     "-DXRT_CV10_CONTROLLER_MODEL_FILE=" + (project.findProperty('cv10ControllerModel') ?
                         rootProject.file(project.property('cv10ControllerModel')).absolutePath.replace('\\', '/') : ''),

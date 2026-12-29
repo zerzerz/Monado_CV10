@@ -530,6 +530,8 @@ struct xrt_layer_frame_data
 	XRT_ALIGNAS(8) int64_t frame_id;
 	int64_t display_time_ns;
 	enum xrt_blend_mode env_blend_mode;
+	//! The frame contains a playing video surface with independent producer timing.
+	bool video_pacing;
 };
 
 

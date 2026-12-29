@@ -460,6 +460,7 @@ option(XRT_FEATURE_OPENXR_LAYER_EQUIRECT1 "Enable XR_KHR_composition_layer_equir
 option(XRT_FEATURE_OPENXR_LAYER_FB_ALPHA_BLEND "Enable XR_FB_composition_layer_alpha_blend" OFF)
 option(XRT_FEATURE_OPENXR_LAYER_FB_IMAGE_LAYOUT "Enable XR_FB_composition_layer_image_layout" OFF)
 option_with_deps(XRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN "Enable GLES XR_KHR_android_surface_swapchain" DEFAULT OFF DEPENDS ANDROID XRT_HAVE_OPENGLES XRT_HAVE_EGL)
+option_with_deps(CV10_THRU3D_FAST_VIDEO "Pace active Thru3D video surfaces at the CV10 display period" DEFAULT OFF DEPENDS XRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN)
 option(XRT_FEATURE_OPENXR_LAYER_FB_SETTINGS "Enable XR_FB_composition_layer_settings" OFF)
 option(XRT_FEATURE_OPENXR_LAYER_FB_DEPTH_TEST "Enable XR_FB_composition_layer_depth_test" OFF)
 option(XRT_FEATURE_OPENXR_LAYER_FB_PASSTHROUGH "Enable XR_FB_passthrough" OFF)

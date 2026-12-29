@@ -625,6 +625,7 @@ multi_compositor_discard_frame(struct xrt_compositor *xc, int64_t frame_id)
 	int64_t now_ns = os_monotonic_get_ns();
 
 	os_mutex_lock(&mc->msc->list_and_timing_lock);
+	mc->upa->video_pacing = false;
 	u_pa_mark_discarded(mc->upa, frame_id, now_ns);
 	// Need to drop delivered frame as it shouldn't be reused.
 	multi_compositor_retire_delivered_locked(mc, now_ns);
@@ -641,6 +642,7 @@ multi_compositor_layer_begin(struct xrt_compositor *xc, const struct xrt_layer_f
 	// As early as possible.
 	int64_t now_ns = os_monotonic_get_ns();
 	os_mutex_lock(&mc->msc->list_and_timing_lock);
+	mc->upa->video_pacing = data->video_pacing;
 	u_pa_mark_delivered(mc->upa, data->frame_id, now_ns, data->display_time_ns);
 	os_mutex_unlock(&mc->msc->list_and_timing_lock);
 

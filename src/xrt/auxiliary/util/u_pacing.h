@@ -489,6 +489,9 @@ struct u_pacing_app
 	 * Destroy this u_pacing_app.
 	 */
 	void (*destroy)(struct u_pacing_app *upa);
+
+	//! Updated with the current layer set under the compositor timing lock.
+	bool video_pacing;
 };
 
 /*!

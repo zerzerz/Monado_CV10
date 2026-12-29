@@ -8,6 +8,7 @@
  */
 
 #include "os/os_time.h"
+#include "math/m_api.h"
 
 #include "util/u_var.h"
 #include "util/u_time.h"
@@ -494,7 +495,10 @@ pa_predict(struct u_pacing_app *upa,
 		display_period_ns = U_TIME_1MS_IN_NS * 16; // Sure
 	}
 
-	int64_t app_period_ns = calc_app_period(pa, display_period_ns);
+	// With a 60 Hz producer on a 90 Hz display, an integer two-slot period caps
+	// SurfaceTexture updates at 45 Hz. Retain single-slot prediction for video.
+	const bool video = upa->video_pacing && display_period_ns == U_TIME_1S_IN_NS / 90;
+	int64_t app_period_ns = video ? display_period_ns : calc_app_period(pa, display_period_ns);
 
 	int64_t predict_ns = predict_display_time(pa, now_ns, display_period_ns, app_period_ns);
 	// How long we think the frame should take.
@@ -512,6 +516,10 @@ pa_predict(struct u_pacing_app *upa,
 		wake_up_time_ns = now_ns;
 	} else {
 		wake_up_time_ns = predict_ns - total_app_and_compositor_time_ns(pa);
+		if (video) {
+			// Start at most one refresh early, keeping the normal prediction and submission fences.
+			wake_up_time_ns = MAX(now_ns, wake_up_time_ns - display_period_ns);
+		}
 	}
 
 	// When the client's GPU work should have completed.

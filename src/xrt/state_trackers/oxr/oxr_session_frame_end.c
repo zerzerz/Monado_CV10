@@ -1918,6 +1918,9 @@ oxr_session_frame_end(struct oxr_logger *log, struct oxr_session *sess, const Xr
 	    .frame_id = sess->frame_id.begun,
 	    .display_time_ns = xrt_display_time_ns,
 	    .env_blend_mode = blend_mode,
+#ifdef CV10_THRU3D_FAST_VIDEO
+	    .video_pacing = sess->video_pacing_until_ns > now,
+#endif
 	};
 
 	xrt_result_t xret;

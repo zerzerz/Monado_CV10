@@ -407,6 +407,9 @@ oxr_android_surface_draw(struct oxr_android_surface *s, uint32_t color_texture)
 			glClearColor(0, 0, 0, 0);
 			glClear(GL_COLOR_BUFFER_BIT);
 		} else {
+			// The triangle replaces the entire target. Its old tile contents are unnecessary.
+			const GLenum attachment = GL_COLOR_ATTACHMENT0;
+			glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
 			glViewport(0, 0, s->width, s->height);
 			glUseProgram(s->program);
 			glActiveTexture(GL_TEXTURE0);

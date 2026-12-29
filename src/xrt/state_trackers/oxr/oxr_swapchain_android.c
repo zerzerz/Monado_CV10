@@ -10,9 +10,31 @@
 #include "util/u_trace_marker.h"
 #include <GLES3/gl3.h>
 
-#ifndef NDEBUG
 #include "os/os_time.h"
+#include "util/u_time.h"
+
+#ifndef NDEBUG
 #include <android/log.h>
+#endif
+
+#ifdef CV10_THRU3D_FAST_VIDEO
+#include <stdio.h>
+#include <string.h>
+
+static bool
+is_thru3d(void)
+{
+	// The GLES client runs in the app process. Include the terminating NUL to match exactly.
+	static const char package[] = "com.wapok.thru3d";
+	char name[sizeof(package)];
+	FILE *file = fopen("/proc/self/cmdline", "r");
+	if (!file) {
+		return false;
+	}
+	size_t count = fread(name, 1, sizeof(name), file);
+	fclose(file);
+	return count == sizeof(name) && memcmp(name, package, sizeof(name)) == 0;
+}
 #endif
 
 // A Surface image is latched once per frame, even if both eyes use it. Keep the last
@@ -114,6 +136,12 @@ oxr_swapchain_refresh_android_surface(struct oxr_logger *log, struct oxr_swapcha
 		if (XR_FAILED(ret)) {
 			return ret;
 		}
+#ifdef CV10_THRU3D_FAST_VIDEO
+		// Keep pacing between consecutive video frames, then expire it on pause or exit.
+		if (sc->fast_video) {
+			sc->sess->video_pacing_until_ns = os_monotonic_get_ns() + 250 * U_TIME_1MS_IN_NS;
+		}
+#endif
 	}
 	sc->last_surface_frame = sc->sess->frame_id.begun;
 #ifndef NDEBUG
@@ -168,6 +196,9 @@ oxr_xrCreateSwapchainAndroidSurfaceKHR(XrSession session,
 	}
 
 	struct oxr_swapchain *sc = XRT_CAST_OXR_HANDLE_TO_PTR(struct oxr_swapchain *, handle);
+#ifdef CV10_THRU3D_FAST_VIDEO
+	sc->fast_video = info->width == 4096 && info->height == 4096 && is_thru3d();
+#endif
 	sc->last_surface_frame = -1;
 	JavaVM *vm = (JavaVM *)android_globals_get_vm();
 	if (!oxr_android_surface_create(vm, sess->gles.display, sess->gles.config, sess->gles.context, sc->width,

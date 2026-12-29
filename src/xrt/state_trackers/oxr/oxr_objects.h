@@ -1395,6 +1395,7 @@ struct oxr_session
 		EGLConfig config;
 		EGLContext context;
 	} gles;
+	int64_t video_pacing_until_ns;
 #endif
 
 	//! The @ref xrt_session backing this session.
@@ -1867,6 +1868,7 @@ struct oxr_swapchain
 
 #ifdef OXR_HAVE_KHR_android_surface_swapchain
 	struct oxr_android_surface *android_surface;
+	bool fast_video;
 	int64_t last_surface_frame;
 #ifndef NDEBUG
 	int64_t surface_sample_start;
