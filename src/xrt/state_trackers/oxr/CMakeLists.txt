@@ -205,6 +205,11 @@ if(ANDROID)
 	target_link_libraries(st_oxr PRIVATE aux_android)
 endif()
 
+if(XRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN)
+	target_sources(st_oxr PRIVATE oxr_android_surface.cpp oxr_swapchain_android.c)
+	target_link_libraries(st_oxr PRIVATE EGL GLESv3 log)
+endif()
+
 if(WIN32)
 	target_link_libraries(st_oxr PRIVATE kernel32)
 endif()

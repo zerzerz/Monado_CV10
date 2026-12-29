@@ -65,7 +65,7 @@ ts_ms(struct oxr_session *sess)
 	return ns_to_ms(monotonic);
 }
 
-static XrResult
+static bool
 is_rect_neg(const XrRect2Di *imageRect)
 {
 	if (imageRect->offset.x < 0 || imageRect->offset.y < 0) {
@@ -75,19 +75,15 @@ is_rect_neg(const XrRect2Di *imageRect)
 	return false;
 }
 
-static XrResult
-is_rect_out_of_bounds(const XrRect2Di *imageRect, struct oxr_swapchain *sc)
+static bool
+is_rect_out_of_bounds(const XrRect2Di *imageRect, const struct oxr_swapchain *sc)
 {
-	uint32_t total_width = imageRect->offset.x + imageRect->extent.width;
-	if (total_width > sc->width) {
+	if (imageRect->extent.width < 0 || imageRect->extent.height < 0) {
 		return true;
 	}
-	uint32_t total_height = imageRect->offset.y + imageRect->extent.height;
-	if (total_height > sc->height) {
-		return true;
-	}
-
-	return false;
+	const int64_t right = (int64_t)imageRect->offset.x + imageRect->extent.width;
+	const int64_t bottom = (int64_t)imageRect->offset.y + imageRect->extent.height;
+	return right > sc->width || bottom > sc->height;
 }
 
 static enum xrt_blend_mode
@@ -454,6 +450,34 @@ verify_layer_flags(struct oxr_logger *log,
 }
 
 static XrResult
+prepare_color_image(struct oxr_logger *log, struct oxr_session *sess, struct oxr_swapchain *sc, uint32_t layer_index)
+{
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	if (sc->android_surface != NULL) {
+		if (sc->sess != sess) {
+			return oxr_error(log, XR_ERROR_HANDLE_INVALID, "Surface belongs to a different session");
+		}
+		XrResult ret = oxr_swapchain_refresh_android_surface(log, sc);
+		if (ret != XR_SUCCESS) {
+			return ret;
+		}
+	}
+#endif
+	if (!sc->released.yes) {
+		return oxr_error(log, XR_ERROR_LAYER_INVALID,
+		                 "(frameEndInfo->layers[%u]->subImage.swapchain) swapchain has not been released!",
+		                 layer_index);
+	}
+
+	if ((uint32_t)sc->released.index >= sc->swapchain->image_count) {
+		return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
+		                 "(frameEndInfo->layers[%u]->subImage.swapchain) internal image index out of bounds",
+		                 layer_index);
+	}
+	return XR_SUCCESS;
+}
+
+static XrResult
 verify_quad_layer(struct oxr_session *sess,
                   struct xrt_compositor *xc,
                   struct oxr_logger *log,
@@ -512,18 +536,6 @@ verify_quad_layer(struct oxr_session *sess,
 		                 layer_index, sc->face_count);
 	}
 
-	if (!sc->released.yes) {
-		return oxr_error(log, XR_ERROR_LAYER_INVALID,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) swapchain has not been released!",
-		                 layer_index);
-	}
-
-	if (sc->released.index >= (int)sc->swapchain->image_count) {
-		return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) internal image index out of bounds",
-		                 layer_index);
-	}
-
 	if (is_rect_neg(&quad->subImage.imageRect)) {
 		return oxr_error(
 		    log, XR_ERROR_SWAPCHAIN_RECT_INVALID,
@@ -540,7 +552,7 @@ verify_quad_layer(struct oxr_session *sess,
 		                 sc->width, sc->height);
 	}
 
-	return XR_SUCCESS;
+	return prepare_color_image(log, sess, sc, layer_index);
 }
 
 #ifdef OXR_HAVE_KHR_composition_layer_depth
@@ -738,20 +750,6 @@ verify_projection_layer(struct oxr_session *sess,
 
 		struct oxr_swapchain *sc = XRT_CAST_OXR_HANDLE_TO_PTR(struct oxr_swapchain *, view->subImage.swapchain);
 
-		if (!sc->released.yes) {
-			return oxr_error(log, XR_ERROR_LAYER_INVALID,
-			                 "(frameEndInfo->layers[%u]->views[%i].subImage."
-			                 "swapchain) swapchain has not been released",
-			                 layer_index, i);
-		}
-
-		if (sc->released.index >= (int)sc->swapchain->image_count) {
-			return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
-			                 "(frameEndInfo->layers[%u]->views[%i].subImage."
-			                 "swapchain) internal image index out of bounds",
-			                 layer_index, i);
-		}
-
 		if (sc->array_layer_count <= view->subImage.imageArrayIndex) {
 			return oxr_error(log, XR_ERROR_VALIDATION_FAILURE,
 			                 "(frameEndInfo->layers[%u]->views[%i]->subImage."
@@ -798,6 +796,10 @@ verify_projection_layer(struct oxr_session *sess,
 			depth_layer_count++;
 		}
 #endif // OXR_HAVE_KHR_composition_layer_depth
+		ret = prepare_color_image(log, sess, sc, layer_index);
+		if (ret != XR_SUCCESS) {
+			return ret;
+		}
 	}
 
 #ifdef OXR_HAVE_KHR_composition_layer_depth
@@ -950,18 +952,6 @@ verify_cylinder_layer(struct oxr_session *sess,
 		                 layer_index, sc->face_count);
 	}
 
-	if (!sc->released.yes) {
-		return oxr_error(log, XR_ERROR_LAYER_INVALID,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) swapchain has not been released!",
-		                 layer_index);
-	}
-
-	if (sc->released.index >= (int)sc->swapchain->image_count) {
-		return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) internal image index out of bounds",
-		                 layer_index);
-	}
-
 	if (is_rect_neg(&cylinder->subImage.imageRect)) {
 		return oxr_error(
 		    log, XR_ERROR_SWAPCHAIN_RECT_INVALID,
@@ -996,7 +986,7 @@ verify_cylinder_layer(struct oxr_session *sess,
 		                 cylinder->aspectRatio);
 	}
 
-	return XR_SUCCESS;
+	return prepare_color_image(log, sess, sc, layer_index);
 #endif // OXR_HAVE_KHR_composition_layer_cylinder
 }
 
@@ -1065,18 +1055,6 @@ verify_equirect1_layer(struct oxr_session *sess,
 		                 layer_index, sc->face_count);
 	}
 
-	if (!sc->released.yes) {
-		return oxr_error(log, XR_ERROR_LAYER_INVALID,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) swapchain has not been released!",
-		                 layer_index);
-	}
-
-	if (sc->released.index >= (int)sc->swapchain->image_count) {
-		return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) internal image index out of bounds",
-		                 layer_index);
-	}
-
 	if (is_rect_neg(&equirect->subImage.imageRect)) {
 		return oxr_error(
 		    log, XR_ERROR_SWAPCHAIN_RECT_INVALID,
@@ -1099,7 +1077,7 @@ verify_equirect1_layer(struct oxr_session *sess,
 		                 equirect->radius);
 	}
 
-	return XR_SUCCESS;
+	return prepare_color_image(log, sess, sc, layer_index);
 #endif // OXR_HAVE_KHR_composition_layer_equirect
 }
 
@@ -1167,18 +1145,6 @@ verify_equirect2_layer(struct oxr_session *sess,
 		                 layer_index, sc->face_count);
 	}
 
-	if (!sc->released.yes) {
-		return oxr_error(log, XR_ERROR_LAYER_INVALID,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) swapchain has not been released!",
-		                 layer_index);
-	}
-
-	if (sc->released.index >= (int)sc->swapchain->image_count) {
-		return oxr_error(log, XR_ERROR_RUNTIME_FAILURE,
-		                 "(frameEndInfo->layers[%u]->subImage.swapchain) internal image index out of bounds",
-		                 layer_index);
-	}
-
 	if (is_rect_neg(&equirect->subImage.imageRect)) {
 		return oxr_error(
 		    log, XR_ERROR_SWAPCHAIN_RECT_INVALID,
@@ -1208,7 +1174,7 @@ verify_equirect2_layer(struct oxr_session *sess,
 	 * to display the full sphere.
 	 */
 
-	return XR_SUCCESS;
+	return prepare_color_image(log, sess, sc, layer_index);
 #endif // OXR_HAVE_KHR_composition_layer_equirect2
 }
 

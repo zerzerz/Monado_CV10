@@ -106,6 +106,12 @@ oxr_session_populate_gles_android(struct oxr_logger *log,
 
 	sess->compositor = xc;
 	sess->create_swapchain = oxr_swapchain_gl_create;
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	// Keep only the handles. The binding and its next chain belong to the application.
+	sess->gles.display = next->display;
+	sess->gles.config = next->config;
+	sess->gles.context = next->context;
+#endif
 
 	return XR_SUCCESS;
 }

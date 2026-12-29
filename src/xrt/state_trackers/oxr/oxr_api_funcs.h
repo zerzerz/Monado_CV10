@@ -426,6 +426,14 @@ oxr_xrEnumerateSwapchainFormats2EXT(XrSession session,
 XRAPI_ATTR XrResult XRAPI_CALL
 oxr_xrCreateSwapchain(XrSession session, const XrSwapchainCreateInfo *createInfo, XrSwapchain *swapchain);
 
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+XRAPI_ATTR XrResult XRAPI_CALL
+oxr_xrCreateSwapchainAndroidSurfaceKHR(XrSession session,
+                                       const XrSwapchainCreateInfo *info,
+                                       XrSwapchain *swapchain,
+                                       jobject *surface);
+#endif
+
 //! OpenXR API function @ep{xrDestroySwapchain}
 XRAPI_ATTR XrResult XRAPI_CALL
 oxr_xrDestroySwapchain(XrSwapchain swapchain);

@@ -233,6 +233,18 @@ oxr_xrDestroySwapchain(XrSwapchain swapchain)
 	return oxr_handle_destroy(&log, &sc->handle);
 }
 
+// The producer owns these image queues. Only the runtime may cycle their backing images.
+static bool
+producer_owned(const struct oxr_swapchain *sc)
+{
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	if (sc->android_surface != NULL) {
+		return true;
+	}
+#endif
+	return sc->swapchain->android_stream;
+}
+
 XRAPI_ATTR XrResult XRAPI_CALL
 oxr_xrEnumerateSwapchainImages(XrSwapchain swapchain,
                                uint32_t imageCapacityInput,
@@ -246,8 +258,11 @@ oxr_xrEnumerateSwapchainImages(XrSwapchain swapchain,
 	OXR_VERIFY_SWAPCHAIN_AND_INIT_LOG(&log, swapchain, sc, "xrEnumerateSwapchainImages");
 	OXR_VERIFY_SESSION_NOT_LOST(&log, sc->sess);
 	struct xrt_swapchain *xsc = sc->swapchain;
-	if (xsc->android_stream) {
-		return XR_ERROR_FEATURE_UNSUPPORTED;
+	if (producer_owned(sc)) {
+		if (xsc->android_stream) {
+			return XR_ERROR_FEATURE_UNSUPPORTED;
+		}
+		return oxr_error(&log, XR_ERROR_VALIDATION_FAILURE, "Android Surface images cannot be enumerated");
 	}
 
 	if (imageCountOutput != NULL) {
@@ -274,7 +289,7 @@ oxr_xrAcquireSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageAcquire
 	OXR_VERIFY_SESSION_NOT_LOST(&log, sc->sess);
 	OXR_VERIFY_ARG_TYPE_CAN_BE_NULL(&log, acquireInfo, XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO);
 	OXR_VERIFY_ARG_NOT_NULL(&log, index);
-	if (sc->swapchain->android_stream) {
+	if (producer_owned(sc)) {
 		return XR_ERROR_CALL_ORDER_INVALID;
 	}
 
@@ -291,7 +306,7 @@ oxr_xrWaitSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageWaitInfo *
 	OXR_VERIFY_SWAPCHAIN_AND_INIT_LOG(&log, swapchain, sc, "xrWaitSwapchainImage");
 	OXR_VERIFY_SESSION_NOT_LOST(&log, sc->sess);
 	OXR_VERIFY_ARG_TYPE_AND_NOT_NULL(&log, waitInfo, XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO);
-	if (sc->swapchain->android_stream) {
+	if (producer_owned(sc)) {
 		return XR_ERROR_CALL_ORDER_INVALID;
 	}
 
@@ -308,7 +323,7 @@ oxr_xrReleaseSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageRelease
 	OXR_VERIFY_SWAPCHAIN_AND_INIT_LOG(&log, swapchain, sc, "xrReleaseSwapchainImage");
 	OXR_VERIFY_SESSION_NOT_LOST(&log, sc->sess);
 	OXR_VERIFY_ARG_TYPE_CAN_BE_NULL(&log, releaseInfo, XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO);
-	if (sc->swapchain->android_stream) {
+	if (producer_owned(sc)) {
 		return XR_ERROR_CALL_ORDER_INVALID;
 	}
 

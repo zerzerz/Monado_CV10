@@ -19,6 +19,10 @@
 #include "oxr_swapchain_common.h"
 #include "oxr_xret.h"
 
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+#include "oxr_android_surface.h"
+#endif
+
 #if defined(XRT_GRAPHICS_BUFFER_HANDLE_IS_AHARDWAREBUFFER) && defined(OXR_HAVE_KHR_opengl_es_enable)
 #include "oxr_api_funcs.h"
 #include "oxr_api_verify.h"
@@ -122,6 +126,10 @@ implicit_release_image(struct oxr_logger *log, struct oxr_swapchain *sc, const X
 static XrResult
 destroy(struct oxr_logger *log, struct oxr_swapchain *sc)
 {
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	oxr_android_surface_destroy(sc->android_surface);
+#endif
+
 	// It is not safe to do transitions here for some Graphics APIs, and
 	// the ipc layer has to be robust enough to handle a disconnect.
 

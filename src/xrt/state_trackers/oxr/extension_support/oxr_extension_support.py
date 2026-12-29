@@ -42,6 +42,8 @@ def not_(s):
 EXTENSIONS = (
     # Khronos extensions, sorted alphabetically.
     ['XR_KHR_android_create_instance', 'XR_USE_PLATFORM_ANDROID'],
+    ['XR_KHR_android_surface_swapchain', 'XR_USE_PLATFORM_ANDROID', 'XR_USE_GRAPHICS_API_OPENGL_ES',
+     'XRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN'],
     ['XR_KHR_android_thread_settings', 'XR_USE_PLATFORM_ANDROID'],
     ['XR_KHR_binding_modification'],
     ['XR_KHR_composition_layer_color_scale_bias', 'XRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS'],

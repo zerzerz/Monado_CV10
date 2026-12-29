@@ -175,6 +175,8 @@ if ((project.hasProperty("sharedStl") && project.getProperty("sharedStl")) || cv
 
 def cv10ApplicationId = 'org.cv10.monado'
 def cv10LauncherPreview = project.findProperty('cv10LauncherPreview') == 'true'
+def cv10AndroidSurface = project.findProperty('cv10AndroidSurface') == 'true' ? 'ON' : 'OFF'
+def cv10VideoTest = cv10AndroidSurface == 'ON' || project.findProperty('cv10VideoTest') == 'true'
 def cv10PocketXrLegacyPreview = project.findProperty('cv10PocketXrLegacyPreview') == 'true'
 def cv10OpenCvDir = rootProject.file(project.findProperty('cv10OpenCvDir') ?: 'F:/HUAWEI_CV10_EVO/.research/opencv')
 def cv10KitSdkAssets = project.findProperty('cv10KitSdkAssets')
@@ -236,6 +238,8 @@ android {
                     "-DANDROID_PLATFORM=${project.sharedMinSdk}",
                     "-DANDROID_STL=${project.stl}",
                     "-DANDROID_ARM_NEON=TRUE",
+                    "-DXRT_FEATURE_OPENXR_ANDROID_SURFACE_SWAPCHAIN=$cv10AndroidSurface",
+                    "-DXRT_FEATURE_OPENXR_LAYER_FB_IMAGE_LAYOUT=$cv10AndroidSurface",
                     "-DXRT_CV10_CONTROLLER_MODEL_FILE=" + (project.findProperty('cv10ControllerModel') ?
                         rootProject.file(project.property('cv10ControllerModel')).absolutePath.replace('\\', '/') : ''),
                     "-DXRT_CV10_KIT_CONTROLLER_MODEL_DIR=" + (project.findProperty('cv10KitControllerModelDir') ?
@@ -243,6 +247,9 @@ android {
 
                 if (cv10SnpeSdk) {
                     cmake.arguments "-DCV10_SNPE_SDK_ROOT=${rootProject.file(cv10SnpeSdk).absolutePath.replace('\\', '/')}"
+                    if (project.findProperty('cv10HandCpuFallback') == 'true') {
+                        cmake.arguments "-DCV10_HAND_CPU_FALLBACK=ON"
+                    }
                 }
 
             }
@@ -306,7 +313,7 @@ android {
         if (cv10SnpeSdk) flavor.externalNativeBuild.cmake.targets "cv10-hiai-compat"
         flavor.buildConfigField "boolean", "inProcess", "false"
         flavor.manifestPlaceholders += [cv10PocketXrEnabled: cv10PocketXrLegacyPreview.toString()]
-        flavor.resValue "string", "app_name", "Monado CV10"
+        flavor.resValue "string", "app_name", cv10VideoTest ? 'Monado CV10（视频测试）' : 'Monado CV10'
     }
 
     flavorDimensions = ['deployment']
@@ -334,6 +341,10 @@ android {
         }
         jniLibs {
             useLegacyPackaging true
+            if (cv10SnpeSdk && new File(cv10OpenCvDir, 'jniLibs/arm64-v8a/libc++_shared.so').isFile()) {
+                // Both the bundled OpenCV SDK and the SNPE build supply the shared STL.
+                pickFirsts += ['lib/arm64-v8a/libc++_shared.so']
+            }
         }
     }
     namespace 'org.freedesktop.monado.openxr_runtime'

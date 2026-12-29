@@ -1388,6 +1388,15 @@ struct oxr_session
 	//! What graphics type was this session created with.
 	enum oxr_session_graphics_ext gfx_ext;
 
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	struct
+	{
+		EGLDisplay display;
+		EGLConfig config;
+		EGLContext context;
+	} gles;
+#endif
+
 	//! The @ref xrt_session backing this session.
 	struct xrt_session *xs;
 
@@ -1856,6 +1865,18 @@ struct oxr_swapchain
 	// Is this a static swapchain, needed for acquire semantics.
 	bool is_static;
 
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+	struct oxr_android_surface *android_surface;
+	int64_t last_surface_frame;
+#ifndef NDEBUG
+	int64_t surface_sample_start;
+	int64_t surface_update_ns;
+	int64_t surface_draw_ns;
+	uint32_t surface_checks;
+	uint32_t surface_published;
+#endif
+#endif
+
 
 	XrResult (*destroy)(struct oxr_logger *, struct oxr_swapchain *);
 
@@ -1873,6 +1894,11 @@ struct oxr_swapchain
 
 	XrResult (*release_image)(struct oxr_logger *, struct oxr_swapchain *, const XrSwapchainImageReleaseInfo *);
 };
+
+#ifdef OXR_HAVE_KHR_android_surface_swapchain
+XrResult
+oxr_swapchain_refresh_android_surface(struct oxr_logger *log, struct oxr_swapchain *sc);
+#endif
 
 /*!
  * The reference-counted data of an action set.
