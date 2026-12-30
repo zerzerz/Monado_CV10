@@ -598,6 +598,14 @@ public final class Cv10KitTrackingService extends Service {
         return sample != null && now - sample.arrivalNs <= STALE_NS;
     }
 
+    // The locator keeps streaming stereo images even when both controllers sleep.
+    // HID ingestion runs independently and re-enables optical work on either hand's
+    // first new IMU timestamp, including when only one controller is in use.
+    private static boolean hasLiveHandInput() {
+        long now = System.nanoTime();
+        return fresh(leftInput, now) || fresh(rightInput, now);
+    }
+
     private static int batteryOf(HandInput sample, long now) {
         if (!fresh(sample, now)) return -1;
         int battery = sample.data.batteryField;
@@ -1696,7 +1704,7 @@ public final class Cv10KitTrackingService extends Service {
                                                 }
                                             }
                                             long imuNs = imuClock.get();
-                                            if (imuNs != 0) {
+                                            if (imuNs != 0 && hasLiveHandInput()) {
                                                 long now = System.nanoTime();
                                                 // Match OEM VCtrlThread::GetPosture: query with the
                                                 // latest controller/head
@@ -1776,7 +1784,8 @@ public final class Cv10KitTrackingService extends Service {
                                                 stereoPool.offer(pooled);
                                                 return;
                                             }
-                                            boolean sendHand = hands != null && handFrames != null;
+                                            boolean sendHand = hands != null && handFrames != null
+                                                    && hasLiveHandInput();
                                             boolean sendSlam = frame.frame.frameMarker == 0;
                                             int refCount = (sendHand ? 1 : 0) + (sendSlam ? 1 : 0);
                                             if (refCount == 0) {
